@@ -15,10 +15,9 @@
         "esModuleInterop": true,
         "forceConsistentCasingInFileNames": true,
         "skipLibCheck": true,
-        "baseUrl": ".",
         "paths": {
             "@ws/client/*": [
-                "client/src/*"
+                "./client/src/*"
             ]
         },
         "experimentalDecorators": true,
