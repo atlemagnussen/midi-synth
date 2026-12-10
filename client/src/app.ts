@@ -9,6 +9,7 @@ import { MidiInputs, midiSupported } from "./midi/midiInputs.js"
 import { ComputerKeyboard } from "./input/computerKeyboard.js"
 import { instruments } from "./instruments/presets.js"
 import { noteName } from "./midi/messages.js"
+import { describeBinding, PedalButton, type PedalMode } from "./midi/pedalButton.js"
 import type { NoteEventDetail } from "./ui/pianoKeyboard.js"
 
 interface Session {
@@ -16,6 +17,7 @@ interface Session {
     player: Player
     midi: MidiInputs
     keyboard: ComputerKeyboard
+    pedal: PedalButton
 }
 
 @customElement("app-shell")
@@ -67,6 +69,19 @@ export class AppShell extends SignalWatcher(LitElement) {
         .loading wa-progress-bar {
             width: 16rem;
         }
+        .pedal {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.75rem 1rem;
+            margin-top: 0.5rem;
+        }
+        .pedal wa-select {
+            width: 14rem;
+        }
+        .pedal .pedal-toggle {
+            min-width: 9rem;
+        }
         ul {
             margin: 0;
             padding-left: 1.2rem;
@@ -86,10 +101,12 @@ export class AppShell extends SignalWatcher(LitElement) {
         const engine = new AudioEngine()
         await engine.resume()
         const player = new Player(engine, instruments.find(i => i.id === this.instrumentId)!)
-        const midi = new MidiInputs(player.handleMidi)
+        const pedal = new PedalButton(down => player.setSustain(down), () => player.sustainPedal.get())
+        // The assigned pedal button gets first look, everything else goes to the player
+        const midi = new MidiInputs(e => pedal.handle(e) || player.handleMidi(e))
         const keyboard = new ComputerKeyboard(player)
         keyboard.attach()
-        this.session = { engine, player, midi, keyboard }
+        this.session = { engine, player, midi, keyboard, pedal }
 
         if (!midiSupported) {
             this.midiError = "This browser has no Web MIDI support. Try Chrome, Edge or Firefox."
@@ -116,6 +133,43 @@ export class AppShell extends SignalWatcher(LitElement) {
         this.session?.engine.setVolume(Number(value))
     }
 
+    renderPedal(player: Player, pedal: PedalButton) {
+        const down = player.sustainPedal.get()
+        const binding = pedal.binding.get()
+        return html`
+            <div class="pedal">
+                <wa-button
+                    class="pedal-toggle"
+                    variant=${down ? "brand" : "neutral"}
+                    appearance=${down ? "accent" : "outlined"}
+                    @click=${() => player.setSustain(!down)}
+                >Pedal ${down ? "down" : "up"}</wa-button>
+
+                ${pedal.learning.get()
+                    ? html`
+                        <span><strong>Press a button on your MIDI keyboard…</strong></span>
+                        <wa-button appearance="outlined" @click=${() => pedal.cancelLearn()}>Cancel</wa-button>`
+                    : html`
+                        <wa-button appearance="outlined" @click=${() => pedal.learn()}>
+                            ${binding ? "Assign another button" : "Assign keyboard button"}
+                        </wa-button>`}
+
+                ${binding && !pedal.learning.get() ? html`
+                    <span class="status">Button: ${describeBinding(binding)}</span>
+                    <wa-select
+                        size="s"
+                        .value=${pedal.mode.get()}
+                        @change=${(e: Event) => pedal.setMode((e.target as HTMLSelectElement).value as PedalMode)}
+                    >
+                        <wa-option value="latch">Press on, press off</wa-option>
+                        <wa-option value="hold">Down while held</wa-option>
+                    </wa-select>
+                    <wa-button appearance="plain" @click=${() => pedal.clear()}>Remove</wa-button>
+                ` : null}
+            </div>
+        `
+    }
+
     render() {
         if (!this.session) {
             return html`
@@ -124,7 +178,7 @@ export class AppShell extends SignalWatcher(LitElement) {
                 <div><wa-button variant="brand" size="l" @click=${this.start}>Start</wa-button></div>
             `
         }
-        const { player, midi, keyboard, engine } = this.session
+        const { player, midi, keyboard, engine, pedal } = this.session
         const devices = midi.inputs.get()
         const held = player.heldNotes.get()
         const load = player.instrument.get().loadState?.get()
@@ -153,6 +207,11 @@ export class AppShell extends SignalWatcher(LitElement) {
                 : null}
 
             <div>
+                <strong>Sustain pedal</strong>
+                ${this.renderPedal(player, pedal)}
+            </div>
+
+            <div>
                 <strong>MIDI inputs</strong>
                 ${devices.length
                     ? html`<ul>${devices.map(d => html`<li>${d.name} ${d.manufacturer ? `(${d.manufacturer})` : ""} - ${d.state}</li>`)}</ul>`
@@ -167,11 +226,10 @@ export class AppShell extends SignalWatcher(LitElement) {
 
             <div class="status">
                 <span>Playing: <strong>${held.size ? [...held].sort((a, b) => a - b).map(noteName).join(" ") : "-"}</strong></span>
-                <span>Sustain: <strong>${player.sustainPedal.get() ? "down" : "up"}</strong></span>
                 <span>Audio latency: <strong>${engine.latencyMs} ms</strong></span>
                 <span>Computer keys: <strong>A–' row</strong>, A = ${noteName(keyboard.baseNote.get())}, Z/X octave</span>
             </div>
-            <div class="status monitor">Last MIDI: ${player.lastEvent.get() || "-"}</div>
+            <div class="status monitor">Last MIDI: ${midi.lastMessage.get() || "-"}</div>
             ${credit ? html`<div class="status">Sound: ${credit}</div>` : null}
         `
     }

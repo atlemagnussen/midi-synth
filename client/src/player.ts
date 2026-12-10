@@ -1,7 +1,7 @@
 import { signal } from "@lit-labs/signals"
 import type { AudioEngine } from "./audio/audioEngine.js"
 import type { Instrument, InstrumentDefinition } from "./instruments/instrument.js"
-import { CC_ALL_NOTES_OFF, CC_ALL_SOUND_OFF, CC_SUSTAIN, describeEvent, type MidiEvent } from "./midi/messages.js"
+import { CC_ALL_NOTES_OFF, CC_ALL_SOUND_OFF, CC_SUSTAIN, type MidiEvent } from "./midi/messages.js"
 
 const PITCH_BEND_RANGE = 2 // semitones
 
@@ -13,7 +13,6 @@ export class Player {
     /** Keys currently held down, for display */
     readonly heldNotes = signal<ReadonlySet<number>>(new Set())
     readonly sustainPedal = signal(false)
-    readonly lastEvent = signal("")
     readonly instrument
 
     #engine: AudioEngine
@@ -41,7 +40,6 @@ export class Player {
     }
 
     handleMidi = (e: MidiEvent) => {
-        this.lastEvent.set(describeEvent(e))
         switch (e.type) {
             case "noteon":
                 this.noteOn(e.note, e.velocity / 127)

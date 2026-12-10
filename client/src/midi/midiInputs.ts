@@ -1,5 +1,5 @@
 import { signal } from "@lit-labs/signals"
-import { parseMidiMessage, type MidiEvent } from "./messages.js"
+import { describeEvent, parseMidiMessage, type MidiEvent } from "./messages.js"
 
 export interface MidiInputInfo {
     id: string
@@ -16,6 +16,8 @@ export const midiSupported = typeof navigator.requestMIDIAccess === "function"
  */
 export class MidiInputs {
     readonly inputs = signal<ReadonlyArray<MidiInputInfo>>([])
+    /** Last message received, human readable, for finding out what a button sends */
+    readonly lastMessage = signal("")
 
     #access?: MIDIAccess
     #onEvent: (e: MidiEvent) => void
@@ -50,8 +52,16 @@ export class MidiInputs {
     #handleMessage = (ev: MIDIMessageEvent) => {
         if (!ev.data)
             return
+        // Ignore clock / active sensing, which some devices send many times per second
+        if (ev.data[0] >= 0xf8)
+            return
         const event = parseMidiMessage(ev.data)
+        this.lastMessage.set(event ? describeEvent(event) : `unhandled: ${toHex(ev.data)}`)
         if (event)
             this.#onEvent(event)
     }
+}
+
+function toHex(data: Uint8Array) {
+    return Array.from(data, b => b.toString(16).padStart(2, "0")).join(" ")
 }
