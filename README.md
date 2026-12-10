@@ -12,6 +12,17 @@ No keyboard? Use the computer keys (`A`–`'` row = white keys, `W E T Y U O P` 
 
 Works in Chrome/Edge. Firefox asks to install a site permission add-on for MIDI. Safari has no Web MIDI.
 
+## Samples
+
+The sampled grand piano downloads ~2.5 MB of recordings the first time it's selected. They're kept in the browser's Cache Storage, so later visits load them from disk.
+Sample files are never checked in. They load from `https://tonejs.github.io/audio` by default. To self-host, copy them with the same folder layout and set the base URL in `client/.env`:
+
+```
+VITE_SAMPLE_BASE_URL=https://static.example.com/samples
+```
+
+Piano: [Salamander Grand Piano V3](https://archive.org/details/SalamanderGrandPianoV3) by Alexander Holm, CC BY 3.0.
+
 ## Layout
 
 ```
@@ -22,6 +33,9 @@ client/src/
   audio/audioEngine.ts        AudioContext, master volume, limiter
   instruments/instrument.ts   Instrument interface; add new kinds of instruments here
   instruments/subtractiveSynth.ts   oscillator/filter/envelope synth
+  instruments/sampledInstrument.ts  plays recordings, pitch-shifting the nearest recorded note
+  instruments/sampleSources.ts      where samples come from (VITE_SAMPLE_BASE_URL)
+  audio/sampleCache.ts        download + Cache Storage + decoded-buffer cache
   instruments/presets.ts      the instrument list shown in the UI
   input/computerKeyboard.ts   QWERTY fallback
   ui/pianoKeyboard.ts         on-screen piano

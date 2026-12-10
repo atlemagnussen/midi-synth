@@ -1,11 +1,25 @@
 import type { InstrumentDefinition } from "./instrument.js"
 import { SubtractiveSynth, type SynthPatch } from "./subtractiveSynth.js"
+import { SampledInstrument } from "./sampledInstrument.js"
+import { salamanderPiano } from "./sampleSources.js"
 
 function synth(id: string, name: string, patch: SynthPatch): InstrumentDefinition {
     return { id, name, create: (ctx, out) => new SubtractiveSynth(ctx, out, patch) }
 }
 
 export const instruments: InstrumentDefinition[] = [
+    {
+        id: "grand-piano",
+        name: "Grand piano (sampled)",
+        credit: "Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0",
+        create: (ctx, out) => new SampledInstrument(ctx, out, {
+            samples: salamanderPiano(),
+            release: 0.35,
+            gain: 1.4,
+            velocitySensitivity: 0.85,
+            brightness: { min: 1200, max: 18000 },
+        }),
+    },
     synth("sine", "Sine", {
         oscillators: [{ type: "sine" }],
         envelope: { attack: 0.005, decay: 0.2, sustain: 0.8, release: 0.3 },

@@ -14,9 +14,9 @@ export class Player {
     readonly heldNotes = signal<ReadonlySet<number>>(new Set())
     readonly sustainPedal = signal(false)
     readonly lastEvent = signal("")
+    readonly instrument
 
     #engine: AudioEngine
-    #instrument: Instrument
     #held = new Set<number>()
     /** Released while the pedal was down, still sounding */
     #sustained = new Set<number>()
@@ -24,15 +24,20 @@ export class Player {
 
     constructor(engine: AudioEngine, definition: InstrumentDefinition) {
         this.#engine = engine
-        this.#instrument = definition.create(engine.context, engine.input)
+        this.instrument = signal<Instrument>(definition.create(engine.context, engine.input))
+    }
+
+    get #instrument() {
+        return this.instrument.get()
     }
 
     setInstrument(definition: InstrumentDefinition) {
         this.#instrument.allNotesOff()
         this.#instrument.dispose?.()
         this.#sustained.clear()
-        this.#instrument = definition.create(this.#engine.context, this.#engine.input)
-        this.#instrument.setPitchBend(this.#bend)
+        const instrument = definition.create(this.#engine.context, this.#engine.input)
+        instrument.setPitchBend(this.#bend)
+        this.instrument.set(instrument)
     }
 
     handleMidi = (e: MidiEvent) => {

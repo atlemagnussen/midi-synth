@@ -59,6 +59,14 @@ export class AppShell extends SignalWatcher(LitElement) {
         .monitor {
             font-family: var(--wa-font-family-code, monospace);
         }
+        .loading {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .loading wa-progress-bar {
+            width: 16rem;
+        }
         ul {
             margin: 0;
             padding-left: 1.2rem;
@@ -119,6 +127,8 @@ export class AppShell extends SignalWatcher(LitElement) {
         const { player, midi, keyboard, engine } = this.session
         const devices = midi.inputs.get()
         const held = player.heldNotes.get()
+        const load = player.instrument.get().loadState?.get()
+        const credit = instruments.find(i => i.id === this.instrumentId)?.credit
 
         return html`
             <h1>Web synth</h1>
@@ -132,6 +142,15 @@ export class AppShell extends SignalWatcher(LitElement) {
                 <wa-slider label="Volume" min="0" max="1" step="0.01" value="0.7" @input=${this.setVolume}></wa-slider>
                 <wa-button variant="danger" appearance="outlined" @click=${() => player.panic()}>All notes off</wa-button>
             </div>
+
+            ${load?.error
+                ? html`<wa-callout variant="danger">Some samples failed to load (${load.total - load.loaded} of ${load.total}): ${load.error}</wa-callout>`
+                : load && load.loaded < load.total
+                ? html`<div class="loading">
+                        <wa-progress-bar value=${(load.loaded / load.total) * 100}></wa-progress-bar>
+                        <span class="status">Loading samples ${load.loaded}/${load.total}</span>
+                    </div>`
+                : null}
 
             <div>
                 <strong>MIDI inputs</strong>
@@ -153,6 +172,7 @@ export class AppShell extends SignalWatcher(LitElement) {
                 <span>Computer keys: <strong>A–' row</strong>, A = ${noteName(keyboard.baseNote.get())}, Z/X octave</span>
             </div>
             <div class="status monitor">Last MIDI: ${player.lastEvent.get() || "-"}</div>
+            ${credit ? html`<div class="status">Sound: ${credit}</div>` : null}
         `
     }
 }

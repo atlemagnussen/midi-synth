@@ -1,3 +1,4 @@
+import { holdAt } from "../audio/params.js"
 import { midiToFrequency, type Instrument } from "./instrument.js"
 
 export interface OscillatorSpec {
@@ -103,18 +104,6 @@ class Voice {
         for (const osc of this.#oscillators)
             osc.stop(stopAt)
         this.#oscillators[0].onended = () => this.#amp.disconnect()
-    }
-}
-
-/** Freeze an automated param at its current value so a new ramp starts from there (avoids clicks) */
-function holdAt(param: AudioParam, t: number) {
-    if (typeof param.cancelAndHoldAtTime === "function") {
-        param.cancelAndHoldAtTime(t)
-    } else {
-        // Firefox
-        const v = param.value
-        param.cancelScheduledValues(t)
-        param.setValueAtTime(v, t)
     }
 }
 
