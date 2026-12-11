@@ -37,6 +37,10 @@ client/src/
   instruments/sampleSources.ts      where samples come from (VITE_SAMPLE_BASE_URL)
   audio/sampleCache.ts        download + Cache Storage + decoded-buffer cache
   instruments/presets.ts      the instrument list shown in the UI
+  lessons/lessons.ts          lesson content (plain data: steps with target notes, fingers, beats)
+  lessons/lessonRun.ts        lesson engine: waits for the right note, mistakes, hints, demo playback
+  lessons/progress.ts         stars per lesson, saved in localStorage
+  midi/pedalButton.ts         use any keyboard button as sustain pedal (MIDI learn)
   input/computerKeyboard.ts   QWERTY fallback
-  ui/pianoKeyboard.ts         on-screen piano
+  ui/                         on-screen piano, lesson list and lesson view
 ```

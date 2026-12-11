@@ -44,7 +44,7 @@ export function describeEvent(e: MidiEvent) {
     }
 }
 
-const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 export function noteName(note: number) {
-    return `${NAMES[note % 12]}${Math.floor(note / 12) - 1}`
+    return `${NOTE_NAMES[note % 12]}${Math.floor(note / 12) - 1}`
 }

@@ -45,11 +45,32 @@ export class PianoKeyboard extends LitElement {
             border-radius: 0 0 3px 3px;
             z-index: 1;
         }
+        .white.target {
+            background: var(--wa-color-success-fill-loud, #22c55e);
+        }
+        .black.target {
+            background: var(--wa-color-success-fill-normal, #15803d);
+        }
+        .keys .key.wrong {
+            background: var(--wa-color-danger-fill-loud, #ef4444);
+        }
         .white.active {
             background: var(--wa-color-brand-fill-loud, #3b82f6);
         }
         .black.active {
             background: var(--wa-color-brand-fill-normal, #1d4ed8);
+        }
+        .key {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .finger {
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-bottom: 0.6rem;
+            color: #fff;
+            pointer-events: none;
         }
         .c-label {
             position: absolute;
@@ -71,6 +92,14 @@ export class PianoKeyboard extends LitElement {
 
     @property({ attribute: false })
     active: ReadonlySet<number> = new Set()
+
+    /** keys to light up as "play this next", with an optional label such as a finger number */
+    @property({ attribute: false })
+    highlights: ReadonlyMap<number, string> = new Map()
+
+    /** keys to flash as a mistake */
+    @property({ attribute: false })
+    wrong: ReadonlySet<number> = new Set()
 
     /** pointerId -> note */
     #pointers = new Map<number, number>()
@@ -124,11 +153,18 @@ export class PianoKeyboard extends LitElement {
                 whiteIndex++
             return html`
                 <div
-                    class=${classMap({ key: true, black, white: !black, active: this.active.has(note) })}
+                    class=${classMap({
+                        key: true,
+                        black,
+                        white: !black,
+                        active: this.active.has(note),
+                        target: this.highlights.has(note),
+                        wrong: this.wrong.has(note),
+                    })}
                     style=${styleMap(style)}
                     @pointerdown=${(e: PointerEvent) => this.#down(e, note)}
                     @pointerenter=${(e: PointerEvent) => this.#enter(e, note)}
-                ></div>
+                >${this.highlights.get(note) ? html`<span class="finger">${this.highlights.get(note)}</span>` : null}</div>
                 ${label}
             `
         })

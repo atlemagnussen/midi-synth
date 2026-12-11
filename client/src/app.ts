@@ -1,5 +1,7 @@
 import "./design/webawesome.js"
 import "./ui/pianoKeyboard.js"
+import "./ui/lessonList.js"
+import "./ui/lessonView.js"
 import { html, LitElement, css } from "lit"
 import { customElement, state } from "lit/decorators.js"
 import { SignalWatcher } from "@lit-labs/signals"
@@ -11,6 +13,10 @@ import { instruments } from "./instruments/presets.js"
 import { noteName } from "./midi/messages.js"
 import { describeBinding, PedalButton, type PedalMode } from "./midi/pedalButton.js"
 import type { NoteEventDetail } from "./ui/pianoKeyboard.js"
+import { lessons } from "./lessons/lessons.js"
+import { LessonRun } from "./lessons/lessonRun.js"
+
+type Mode = "play" | "learn"
 
 interface Session {
     engine: AudioEngine
@@ -34,6 +40,16 @@ export class AppShell extends SignalWatcher(LitElement) {
         }
         h1 {
             margin: 0;
+        }
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 1rem 2rem;
+        }
+        nav {
+            display: flex;
+            gap: 0.5rem;
         }
         .controls {
             display: flex;
@@ -97,6 +113,12 @@ export class AppShell extends SignalWatcher(LitElement) {
     @state()
     instrumentId = instruments[0].id
 
+    @state()
+    mode: Mode = "play"
+
+    @state()
+    lessonRun?: LessonRun
+
     async start() {
         const engine = new AudioEngine()
         await engine.resume()
@@ -106,6 +128,10 @@ export class AppShell extends SignalWatcher(LitElement) {
         const midi = new MidiInputs(e => pedal.handle(e) || player.handleMidi(e))
         const keyboard = new ComputerKeyboard(player)
         keyboard.attach()
+        player.onNoteOn(note => {
+            if (this.mode === "learn")
+                this.lessonRun?.handleNote(note)
+        })
         this.session = { engine, player, midi, keyboard, pedal }
 
         if (!midiSupported) {
@@ -131,6 +157,25 @@ export class AppShell extends SignalWatcher(LitElement) {
     setVolume(e: Event) {
         const value = (e.target as HTMLInputElement & { value: number }).value
         this.session?.engine.setVolume(Number(value))
+    }
+
+    setMode(mode: Mode) {
+        if (mode !== "learn")
+            this.lessonRun?.stopDemo()
+        this.mode = mode
+    }
+
+    openLesson(id: string) {
+        const lesson = lessons.find(l => l.id === id)
+        if (!lesson || !this.session)
+            return
+        this.lessonRun?.stopDemo()
+        this.lessonRun = new LessonRun(lesson, this.session.player)
+    }
+
+    closeLesson() {
+        this.lessonRun?.stopDemo()
+        this.lessonRun = undefined
     }
 
     renderPedal(player: Player, pedal: PedalButton) {
@@ -170,6 +215,15 @@ export class AppShell extends SignalWatcher(LitElement) {
         `
     }
 
+    #navButton(mode: Mode, label: string) {
+        const active = this.mode === mode
+        return html`<wa-button
+            variant=${active ? "brand" : "neutral"}
+            appearance=${active ? "accent" : "outlined"}
+            @click=${() => this.setMode(mode)}
+        >${label}</wa-button>`
+    }
+
     render() {
         if (!this.session) {
             return html`
@@ -184,8 +238,16 @@ export class AppShell extends SignalWatcher(LitElement) {
         const load = player.instrument.get().loadState?.get()
         const credit = instruments.find(i => i.id === this.instrumentId)?.credit
 
+        const run = this.mode === "learn" ? this.lessonRun : undefined
+
         return html`
-            <h1>Web synth</h1>
+            <header>
+                <h1>Web synth</h1>
+                <nav>
+                    ${this.#navButton("play", "Free play")}
+                    ${this.#navButton("learn", "Lessons")}
+                </nav>
+            </header>
 
             ${this.midiError ? html`<wa-callout variant="warning">${this.midiError}</wa-callout>` : null}
 
@@ -206,20 +268,32 @@ export class AppShell extends SignalWatcher(LitElement) {
                     </div>`
                 : null}
 
-            <div>
-                <strong>Sustain pedal</strong>
-                ${this.renderPedal(player, pedal)}
-            </div>
+            ${this.mode === "learn"
+                ? (this.lessonRun
+                    ? html`<lesson-view
+                        .run=${this.lessonRun}
+                        @open-lesson=${(e: CustomEvent<{ id: string }>) => this.openLesson(e.detail.id)}
+                        @close-lesson=${this.closeLesson}
+                    ></lesson-view>`
+                    : html`<lesson-list @open-lesson=${(e: CustomEvent<{ id: string }>) => this.openLesson(e.detail.id)}></lesson-list>`)
+                : html`
+                    <div>
+                        <strong>Sustain pedal</strong>
+                        ${this.renderPedal(player, pedal)}
+                    </div>
 
-            <div>
-                <strong>MIDI inputs</strong>
-                ${devices.length
-                    ? html`<ul>${devices.map(d => html`<li>${d.name} ${d.manufacturer ? `(${d.manufacturer})` : ""} - ${d.state}</li>`)}</ul>`
-                    : html`<div class="status">None found. Plug one in, it will show up here.</div>`}
-            </div>
+                    <div>
+                        <strong>MIDI inputs</strong>
+                        ${devices.length
+                            ? html`<ul>${devices.map(d => html`<li>${d.name} ${d.manufacturer ? `(${d.manufacturer})` : ""} - ${d.state}</li>`)}</ul>`
+                            : html`<div class="status">None found. Plug one in, it will show up here.</div>`}
+                    </div>
+                `}
 
             <piano-keyboard
                 .active=${held}
+                .highlights=${run?.highlights() ?? new Map()}
+                .wrong=${run?.wrong.get() ?? new Set()}
                 @note-down=${(e: CustomEvent<NoteEventDetail>) => player.noteOn(e.detail.note, 0.8)}
                 @note-up=${(e: CustomEvent<NoteEventDetail>) => player.noteOff(e.detail.note)}
             ></piano-keyboard>
@@ -229,7 +303,7 @@ export class AppShell extends SignalWatcher(LitElement) {
                 <span>Audio latency: <strong>${engine.latencyMs} ms</strong></span>
                 <span>Computer keys: <strong>A–' row</strong>, A = ${noteName(keyboard.baseNote.get())}, Z/X octave</span>
             </div>
-            <div class="status monitor">Last MIDI: ${midi.lastMessage.get() || "-"}</div>
+            ${this.mode === "play" ? html`<div class="status monitor">Last MIDI: ${midi.lastMessage.get() || "-"}</div>` : null}
             ${credit ? html`<div class="status">Sound: ${credit}</div>` : null}
         `
     }

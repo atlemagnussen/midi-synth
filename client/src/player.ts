@@ -20,6 +20,7 @@ export class Player {
     /** Released while the pedal was down, still sounding */
     #sustained = new Set<number>()
     #bend = 0
+    #noteListeners = new Set<(note: number, velocity: number) => void>()
 
     constructor(engine: AudioEngine, definition: InstrumentDefinition) {
         this.#engine = engine
@@ -28,6 +29,12 @@ export class Player {
 
     get #instrument() {
         return this.instrument.get()
+    }
+
+    /** Get told about every note played, from any source. Returns an unsubscribe function. */
+    onNoteOn(listener: (note: number, velocity: number) => void) {
+        this.#noteListeners.add(listener)
+        return () => { this.#noteListeners.delete(listener) }
     }
 
     setInstrument(definition: InstrumentDefinition) {
@@ -65,6 +72,8 @@ export class Player {
         this.#held.add(note)
         this.#instrument.noteOn(note, velocity)
         this.#publish()
+        for (const listener of this.#noteListeners)
+            listener(note, velocity)
     }
 
     noteOff(note: number) {
