@@ -15,6 +15,7 @@ import { describeBinding, PedalButton, type PedalMode } from "./midi/pedalButton
 import type { NoteEventDetail } from "./ui/pianoKeyboard.js"
 import { lessons } from "./lessons/lessons.js"
 import { LessonRun } from "./lessons/lessonRun.js"
+import { notesOnKeyboard } from "./lessons/settings.js"
 
 type Mode = "play" | "learn"
 
@@ -292,7 +293,7 @@ export class AppShell extends SignalWatcher(LitElement) {
 
             <piano-keyboard
                 .active=${held}
-                .highlights=${run?.highlights() ?? new Map()}
+                .highlights=${run?.highlights(notesOnKeyboard.get()) ?? new Map()}
                 .wrong=${run?.wrong.get() ?? new Set()}
                 @note-down=${(e: CustomEvent<NoteEventDetail>) => player.noteOn(e.detail.note, 0.8)}
                 @note-up=${(e: CustomEvent<NoteEventDetail>) => player.noteOff(e.detail.note)}

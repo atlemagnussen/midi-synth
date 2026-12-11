@@ -6,6 +6,7 @@ import type { LessonRun } from "../lessons/lessonRun.js"
 import { lessons } from "../lessons/lessons.js"
 import { NOTE_NAMES } from "../midi/messages.js"
 import { renderStars } from "./stars.js"
+import { notesOnKeyboard, setNotesOnKeyboard } from "../lessons/settings.js"
 
 /**
  * Shows one lesson: intro, then the current instruction and progress, then the result.
@@ -101,8 +102,14 @@ export class LessonView extends SignalWatcher(LitElement) {
         return html`
             <div class="row">
                 <wa-button appearance="plain" @click=${() => this.#emit("close-lesson")}>← All lessons</wa-button>
-                <h2>Level ${lesson.level}: ${lesson.title}</h2>
+                <h2>${lessons.indexOf(lesson) + 1}. ${lesson.title}</h2>
             </div>
+            ${lesson.isMelody ? html`
+                <wa-switch
+                    size="s"
+                    .checked=${notesOnKeyboard.get()}
+                    @change=${(e: Event) => setNotesOnKeyboard((e.target as HTMLInputElement).checked)}
+                >Show the notes on the keyboard instead of in a row</wa-switch>` : nothing}
             ${this.started ? this.#renderPlaying() : this.#renderIntro()}
         `
     }
@@ -130,7 +137,7 @@ export class LessonView extends SignalWatcher(LitElement) {
             return html`
                 <div class="result">Done! ${renderStars(run.stars)}</div>
                 <div class="quiet">${mistakes === 0 ? "No mistakes, perfect." : `${mistakes} wrong ${mistakes === 1 ? "note" : "notes"}. Try again for more stars, or move on.`}</div>
-                ${lesson.showSequence ? this.#renderSequence(lesson.steps.length) : nothing}
+                ${this.#showRow() ? this.#renderSequence(lesson.steps.length) : nothing}
                 <div class="row">
                     ${next ? html`<wa-button variant="brand" @click=${() => this.#emit("open-lesson", { id: next.id })}>Next: ${next.title}</wa-button>` : nothing}
                     <wa-button appearance="outlined" @click=${() => run.restart()}>Try again</wa-button>
@@ -147,13 +154,17 @@ export class LessonView extends SignalWatcher(LitElement) {
                 `}
             </div>
             ${run.hint.get() && !lesson.highlightNext ? html`<div class="quiet">Hint: the green keys on the screen.</div>` : nothing}
-            ${lesson.showSequence ? this.#renderSequence(index) : nothing}
+            ${this.#showRow() ? this.#renderSequence(index) : nothing}
             <div class="row">
                 <span class="quiet">Step ${Math.min(index + 1, lesson.steps.length)} of ${lesson.steps.length} · Mistakes: ${run.mistakes.get()}</span>
                 <wa-button size="s" appearance="outlined" @click=${() => run.restart()}>Restart</wa-button>
                 ${this.#listenButton()}
             </div>
         `
+    }
+
+    #showRow() {
+        return this.run.lesson.isMelody && !notesOnKeyboard.get()
     }
 
     #renderSequence(current: number) {
@@ -170,7 +181,7 @@ export class LessonView extends SignalWatcher(LitElement) {
 
     #listenButton() {
         const run = this.run
-        if (!run.lesson.canListen)
+        if (!run.lesson.isMelody)
             return nothing
         return run.demoPlaying.get()
             ? html`<wa-button size="s" appearance="outlined" @click=${() => run.stopDemo()}>Stop</wa-button>`

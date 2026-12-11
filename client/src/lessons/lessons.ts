@@ -1,3 +1,5 @@
+import { NOTE_NAMES } from "../midi/messages.js"
+
 /** A specific key, or any key with that name (any octave) */
 export type NoteTarget = { note: number } | { pitchClass: number }
 
@@ -9,43 +11,66 @@ export interface LessonStep {
     finger?: number
     /** length in beats, used when the app plays the melody for you */
     beats?: number
-    /** must be a different key than the one played for the previous step */
+    /** must be a different key than the ones played earlier in the lesson */
     newKey?: boolean
 }
 
+export type LessonCategory = "basics" | "songs"
+
 export interface Lesson {
     id: string
-    level: number
+    category: LessonCategory
     title: string
     summary: string
     /** paragraphs shown before starting */
     intro: string[]
     /** light up the next key on the on-screen piano (otherwise only as a hint after mistakes) */
     highlightNext: boolean
-    /** show the whole sequence as a row of notes */
-    showSequence: boolean
-    /** offer "Listen first" */
-    canListen: boolean
+    /** the lesson is a fixed sequence of notes that can be shown and played back */
+    isMelody: boolean
     steps: LessonStep[]
 }
 
 const C = 0
-const C3 = 48, C4 = 60, D4 = 62, E4 = 64, F4 = 65, G4 = 67, C5 = 72
+const C3 = 48, C4 = 60, C5 = 72
 
-/** Right hand in C position: thumb on C4 */
-const C_POSITION_FINGER: Record<number, number> = { [C4]: 1, [D4]: 2, [E4]: 3, [F4]: 4, [G4]: 5 }
+/** Right hand in C position: thumb on middle C, one finger per white key up to G */
+const C_POSITION: Record<string, number> = { C4: 1, D4: 2, E4: 3, F4: 4, G4: 5 }
 
-function rightHand(notes: Array<number | [number, number]>): LessonStep[] {
-    return notes.map(n => {
-        const [note, beats] = Array.isArray(n) ? n : [n, 1]
-        return { target: { note }, finger: C_POSITION_FINGER[note], beats }
+const C_POSITION_INTRO = "Right hand in C position: thumb (1) on middle C, then one finger per white key: 2 on D, 3 on E, 4 on F, 5 on G."
+
+/**
+ * Write melodies as text: note name, optional octave (default 4), optional :beats (default 1).
+ * "E D C:2 | G3 C5:0.5" — bar lines are ignored, they're just for reading.
+ */
+function melody(text: string, fingers: Record<string, number> = C_POSITION): LessonStep[] {
+    return text.split(/\s+/).filter(t => t && t !== "|").map(token => {
+        const match = /^([A-G]#?)(\d)?(?::([\d.]+))?$/.exec(token)
+        if (!match)
+            throw new Error(`Bad note "${token}" in melody`)
+        const [, name, octave = "4", beats = "1"] = match
+        const note = (Number(octave) + 1) * 12 + NOTE_NAMES.indexOf(name)
+        return { target: { note }, finger: fingers[`${name}${octave}`], beats: Number(beats) }
     })
+}
+
+function song(id: string, title: string, summary: string, intro: string[], notes: string, fingers?: Record<string, number>): Lesson {
+    return {
+        id,
+        category: "songs",
+        title,
+        summary,
+        intro: [...intro, "Press \"Listen first\" to hear how it goes. The app waits for you, so get the notes right first; speed comes later."],
+        highlightNext: true,
+        isMelody: true,
+        steps: melody(notes, fingers),
+    }
 }
 
 export const lessons: Lesson[] = [
     {
         id: "find-c",
-        level: 1,
+        category: "basics",
         title: "Find C",
         summary: "Find your way around the keyboard using the black keys.",
         intro: [
@@ -55,8 +80,7 @@ export const lessons: Lesson[] = [
             "The app won't show you where the keys are. If you get stuck, it gives a hint after two wrong tries.",
         ],
         highlightNext: false,
-        showSequence: false,
-        canListen: false,
+        isMelody: false,
         steps: [
             { target: { pitchClass: C }, prompt: "Play any C" },
             { target: { pitchClass: C }, prompt: "Play a different C", newKey: true },
@@ -69,44 +93,60 @@ export const lessons: Lesson[] = [
     },
     {
         id: "five-finger-c",
-        level: 2,
+        category: "basics",
         title: "Five-finger position",
         summary: "One finger per key: the hand position most beginner songs use.",
         intro: [
             "Fingers are numbered: 1 is the thumb, 2 the index finger, up to 5 for the little finger.",
-            "Put your right thumb (1) on middle C, then rest one finger on each of the next white keys: 2 on D, 3 on E, 4 on F, 5 on G.",
+            C_POSITION_INTRO,
             "Keep your hand there the whole time, so each finger only ever plays its own key. The number on the highlighted key tells you which finger to use.",
         ],
         highlightNext: true,
-        showSequence: true,
-        canListen: true,
-        steps: rightHand([
-            C4, D4, E4, F4, G4,
-            G4, F4, E4, D4, C4,
-            C4, E4, G4, E4, C4,
-            D4, F4, E4, D4, C4,
-        ]),
+        isMelody: true,
+        steps: melody("C D E F G | G F E D C | C E G E C | D F E D C"),
     },
-    {
-        id: "ode-to-joy",
-        level: 3,
-        title: "Ode to Joy",
-        summary: "Your first real melody (Beethoven), all within five fingers.",
-        intro: [
-            "Same hand position as last lesson: right thumb on middle C, one finger per key up to G.",
-            "This is the main tune from Beethoven's 9th symphony. Press \"Listen first\" to hear how it goes.",
-            "Take your time. The app waits for you, so get the notes right first and speed comes later.",
-        ],
-        highlightNext: true,
-        showSequence: true,
-        canListen: true,
-        steps: rightHand([
-            E4, E4, F4, G4, G4, F4, E4, D4,
-            C4, C4, D4, E4, [E4, 1.5], [D4, 0.5], [D4, 2],
-            E4, E4, F4, G4, G4, F4, E4, D4,
-            C4, C4, D4, E4, [D4, 1.5], [C4, 0.5], [C4, 2],
-        ]),
-    },
+
+    song("hot-cross-buns", "Hot Cross Buns",
+        "Three notes, the easiest song there is.",
+        [C_POSITION_INTRO, "This one only uses fingers 1, 2 and 3."],
+        "E D C:2 | E D C:2 | C:0.5 C:0.5 C:0.5 C:0.5 D:0.5 D:0.5 D:0.5 D:0.5 | E D C:2"),
+
+    song("mary-lamb", "Mary Had a Little Lamb",
+        "Repeated notes and a small jump up to G.",
+        [C_POSITION_INTRO, "Watch for the repeated notes: lift your finger a little between them so the key comes back up."],
+        "E D C D | E E E:2 | D D D:2 | E G G:2 | E D C D | E E E E | D D E D | C:4"),
+
+    song("au-clair", "Au clair de la lune",
+        "A French folk song that steps gently up and down.",
+        [C_POSITION_INTRO, "The tune is played twice. The second time is exactly the same."],
+        "C C C D | E:2 D:2 | C E D D | C:4 | C C C D | E:2 D:2 | C E D D | C:4"),
+
+    song("ode-to-joy", "Ode to Joy",
+        "Beethoven's famous melody, all within five fingers.",
+        [C_POSITION_INTRO, "This is the main tune from Beethoven's 9th symphony."],
+        "E E F G | G F E D | C C D E | E:1.5 D:0.5 D:2 | E E F G | G F E D | C C D E | D:1.5 C:0.5 C:2"),
+
+    song("lightly-row", "Lightly Row",
+        "A folk tune with jumps between E and C.",
+        [C_POSITION_INTRO, "This one skips over keys: G to E, F to D. Your fingers stay in place, only different ones play."],
+        "G:0.5 E:0.5 E | F:0.5 D:0.5 D | C:0.5 D:0.5 E:0.5 F:0.5 | G:0.5 G:0.5 G | G:0.5 E:0.5 E | F:0.5 D:0.5 D | C:0.5 E:0.5 G:0.5 G:0.5 | C:2"),
+
+    song("jingle-bells", "Jingle Bells",
+        "The chorus, with lots of repeated E's.",
+        [C_POSITION_INTRO, "Lots of repeated notes here: the same finger plays E many times in a row."],
+        "E E E:2 | E E E:2 | E G C D | E:4 | F F F F | F E E E:0.5 E:0.5 | E D D E | D:2 G:2 | " +
+        "E E E:2 | E E E:2 | E G C D | E:4 | F F F F | F E E E:0.5 E:0.5 | G G F D | C:4"),
+
+    song("saints", "When the Saints Go Marching In",
+        "A marching tune with long held notes.",
+        [C_POSITION_INTRO, "Some notes are long. With \"Listen first\" you'll hear where to wait."],
+        "C E F G:4 | C E F G:4 | C E F G:2 E:2 | C:2 E:2 D:4 | E E D C:3 | C E G:2 G F:3 | E F G:2 E:2 | C:2 D:2 C:4"),
+
+    song("twinkle", "Twinkle Twinkle Little Star",
+        "Your first stretch: the little finger reaches one key past G.",
+        [C_POSITION_INTRO, "New: this song goes up to A, one white key past G. Reach for it with your little finger (5), then come back to G."],
+        "C C G G | A A G:2 | F F E E | D D C:2 | G G F F | E E D:2 | G G F F | E E D:2 | C C G G | A A G:2 | F F E E | D D C:2",
+        { ...C_POSITION, A4: 5 }),
 ]
 
 export function targetMatches(target: NoteTarget, note: number) {

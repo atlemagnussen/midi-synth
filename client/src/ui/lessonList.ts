@@ -1,7 +1,7 @@
 import { css, html, LitElement } from "lit"
 import { customElement } from "lit/decorators.js"
 import { SignalWatcher } from "@lit-labs/signals"
-import { lessons } from "../lessons/lessons.js"
+import { lessons, type Lesson, type LessonCategory } from "../lessons/lessons.js"
 import { bestStars } from "../lessons/progress.js"
 import { renderStars } from "./stars.js"
 
@@ -16,7 +16,7 @@ export class LessonList extends SignalWatcher(LitElement) {
         }
         .lesson {
             display: grid;
-            grid-template-columns: 4.5rem 1fr auto auto;
+            grid-template-columns: 2rem 1fr auto auto;
             align-items: center;
             gap: 1rem;
             padding: 0.75rem 1rem;
@@ -27,6 +27,12 @@ export class LessonList extends SignalWatcher(LitElement) {
         .level {
             color: var(--wa-color-text-quiet);
             font-size: 0.85em;
+        }
+        h3 {
+            margin: 0.75rem 0 0;
+        }
+        h3:first-child {
+            margin-top: 0;
         }
         .title {
             font-weight: 600;
@@ -42,10 +48,18 @@ export class LessonList extends SignalWatcher(LitElement) {
     }
 
     render() {
+        const sections: Array<[LessonCategory, string]> = [["basics", "Basics"], ["songs", "Songs"]]
+        return sections.map(([category, title]) => html`
+            <h3>${title}</h3>
+            ${lessons.filter(l => l.category === category).map(l => this.#renderLesson(l))}
+        `)
+    }
+
+    #renderLesson(lesson: Lesson) {
         const best = bestStars.get()
-        return lessons.map(lesson => html`
+        return html`
             <div class="lesson">
-                <span class="level">Level ${lesson.level}</span>
+                <span class="level">${lessons.indexOf(lesson) + 1}</span>
                 <div>
                     <div class="title">${lesson.title}</div>
                     <div class="summary">${lesson.summary}</div>
@@ -55,6 +69,6 @@ export class LessonList extends SignalWatcher(LitElement) {
                     ${best[lesson.id] ? "Practice again" : "Start"}
                 </wa-button>
             </div>
-        `)
+        `
     }
 }

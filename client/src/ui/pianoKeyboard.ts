@@ -6,6 +6,14 @@ import { styleMap } from "lit/directives/style-map.js"
 const BLACK = new Set([1, 3, 6, 8, 10])
 const isBlack = (note: number) => BLACK.has(note % 12)
 
+/** A key marked by a lesson: "now" = play this, "next" = coming up */
+export interface KeyMark {
+    kind: "now" | "next"
+    label?: string
+    /** smaller second line, e.g. finger number */
+    sub?: string
+}
+
 export interface NoteEventDetail {
     note: number
 }
@@ -51,6 +59,12 @@ export class PianoKeyboard extends LitElement {
         .black.target {
             background: var(--wa-color-success-fill-normal, #15803d);
         }
+        .white.upcoming {
+            background: color-mix(in srgb, var(--wa-color-success-fill-loud, #22c55e) 30%, #f4f4f4);
+        }
+        .black.upcoming {
+            background: color-mix(in srgb, var(--wa-color-success-fill-loud, #22c55e) 45%, #222);
+        }
         .keys .key.wrong {
             background: var(--wa-color-danger-fill-loud, #ef4444);
         }
@@ -65,12 +79,25 @@ export class PianoKeyboard extends LitElement {
             align-items: flex-end;
             justify-content: center;
         }
-        .finger {
+        .mark {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 0.6rem;
             font-weight: 700;
             font-size: 0.9rem;
-            margin-bottom: 0.6rem;
+            line-height: 1.15;
             color: #fff;
             pointer-events: none;
+            white-space: nowrap;
+        }
+        .mark small {
+            font-weight: 400;
+            font-size: 0.75rem;
+            opacity: 0.85;
+        }
+        .white.upcoming .mark {
+            color: #14532d;
         }
         .c-label {
             position: absolute;
@@ -93,9 +120,9 @@ export class PianoKeyboard extends LitElement {
     @property({ attribute: false })
     active: ReadonlySet<number> = new Set()
 
-    /** keys to light up as "play this next", with an optional label such as a finger number */
+    /** keys marked by a lesson */
     @property({ attribute: false })
-    highlights: ReadonlyMap<number, string> = new Map()
+    highlights: ReadonlyMap<number, KeyMark> = new Map()
 
     /** keys to flash as a mistake */
     @property({ attribute: false })
@@ -133,6 +160,12 @@ export class PianoKeyboard extends LitElement {
         this.dispatchEvent(new CustomEvent<NoteEventDetail>(type, { detail: { note }, bubbles: true, composed: true }))
     }
 
+    #renderMark(mark?: KeyMark) {
+        if (!mark?.label && !mark?.sub)
+            return null
+        return html`<span class="mark">${mark.label}${mark.sub ? html`<small>${mark.sub}</small>` : null}</span>`
+    }
+
     render() {
         const notes: number[] = []
         for (let n = this.from; n <= this.to; n++)
@@ -158,13 +191,14 @@ export class PianoKeyboard extends LitElement {
                         black,
                         white: !black,
                         active: this.active.has(note),
-                        target: this.highlights.has(note),
+                        target: this.highlights.get(note)?.kind === "now",
+                        upcoming: this.highlights.get(note)?.kind === "next",
                         wrong: this.wrong.has(note),
                     })}
                     style=${styleMap(style)}
                     @pointerdown=${(e: PointerEvent) => this.#down(e, note)}
                     @pointerenter=${(e: PointerEvent) => this.#enter(e, note)}
-                >${this.highlights.get(note) ? html`<span class="finger">${this.highlights.get(note)}</span>` : null}</div>
+                >${this.#renderMark(this.highlights.get(note))}</div>
                 ${label}
             `
         })

@@ -1,11 +1,15 @@
 import { signal } from "@lit-labs/signals"
 import type { Player } from "../player.js"
+import { NOTE_NAMES } from "../midi/messages.js"
+import type { KeyMark } from "../ui/pianoKeyboard.js"
 import { targetMatches, type Lesson, type LessonStep } from "./lessons.js"
 import { recordResult, starsFor } from "./progress.js"
 
 const HINT_AFTER_MISSES = 2
 const WRONG_FLASH_MS = 400
 const DEMO_BPM = 100
+/** how many upcoming notes to preview on the keyboard */
+const LOOK_AHEAD = 2
 
 /**
  * One attempt at a lesson: waits for the right note, counts mistakes,
@@ -66,21 +70,48 @@ export class LessonRun {
         this.#flashWrong(note)
     }
 
-    /** Keys to light up on the on-screen piano, with an optional label (finger number) */
-    highlights(): Map<number, string> {
-        const result = new Map<number, string>()
+    /**
+     * Keys to mark on the on-screen piano.
+     * Compact: the next key with its finger number.
+     * On keyboard (instead of the note row): the next key with note name, finger and repeat count,
+     * plus a faint preview of the notes after it.
+     */
+    highlights(onKeyboard: boolean): Map<number, KeyMark> {
+        const result = new Map<number, KeyMark>()
         const step = this.step
         if (!step || this.finished.get() || this.demoPlaying.get())
             return result
         if (!this.lesson.highlightNext && !this.hint.get())
             return result
-        const label = step.finger ? String(step.finger) : ""
-        if ("note" in step.target) {
-            result.set(step.target.note, label)
-        } else {
+
+        if (!("note" in step.target)) {
             for (let n = 21; n <= 108; n++)
                 if (n % 12 === step.target.pitchClass)
-                    result.set(n, label)
+                    result.set(n, { kind: "now" })
+            return result
+        }
+
+        const finger = step.finger ? String(step.finger) : undefined
+        if (!onKeyboard) {
+            result.set(step.target.note, { kind: "now", label: finger })
+            return result
+        }
+
+        const steps = this.lesson.steps
+        const note = step.target.note
+        let i = this.stepIndex.get()
+        let repeats = 0
+        while (i < steps.length && sameNote(steps[i], note)) {
+            repeats++
+            i++
+        }
+        const name = NOTE_NAMES[note % 12]
+        result.set(note, { kind: "now", label: repeats > 1 ? `${name}×${repeats}` : name, sub: finger })
+
+        for (; i < steps.length && result.size <= LOOK_AHEAD; i++) {
+            const upcoming = steps[i].target
+            if ("note" in upcoming && !result.has(upcoming.note))
+                result.set(upcoming.note, { kind: "next", label: NOTE_NAMES[upcoming.note % 12] })
         }
         return result
     }
@@ -135,4 +166,8 @@ export class LessonRun {
             this.wrong.set(next)
         }, WRONG_FLASH_MS)
     }
+}
+
+function sameNote(step: LessonStep, note: number) {
+    return "note" in step.target && step.target.note === note
 }
